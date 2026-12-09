@@ -1,7 +1,41 @@
 import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
-import { domainFor } from '@/domain'
+
+// 领域规则只在登记/动作提交时按需加载：18 个领域模块不进入控制点页面的首次脚本传输。
+interface DomainRules {
+  validate(values: Record<string, string>): string[]
+  actionTarget(action: string): string | undefined
+}
+
+const DOMAIN_LOADERS: Record<string, () => Promise<DomainRules>> = {
+  zone: () => import('@/domain/zone'),
+  control: () => import('@/domain/control'),
+  leveling: () => import('@/domain/leveling'),
+  traverse: () => import('@/domain/traverse'),
+  detail: () => import('@/domain/detail'),
+  sketch: () => import('@/domain/sketch'),
+  gnss: () => import('@/domain/gnss'),
+  photo: () => import('@/domain/photo'),
+  instrument: () => import('@/domain/instrument'),
+  monument: () => import('@/domain/monument'),
+  transform: () => import('@/domain/transform'),
+  boundary: () => import('@/domain/boundary'),
+  review: () => import('@/domain/review'),
+  report: () => import('@/domain/report'),
+  archive: () => import('@/domain/archive'),
+  calc: () => import('@/domain/calc'),
+  metadata: () => import('@/domain/metadata'),
+  handover: () => import('@/domain/handover'),
+}
+
+async function domainRules(key: string): Promise<DomainRules> {
+  const loader = DOMAIN_LOADERS[key]
+  if (!loader) {
+    throw new Error(`没有登记名为 ${key} 的本地领域模块`)
+  }
+  return loader()
+}
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -29,9 +63,10 @@ export function listEntries(key: string, filters: Record<string, string> = {}): 
   return { items: matched, total: matched.length, page: 1, size: matched.length }
 }
 
-export function createEntry(key: string, values: Record<string, string>): ActionResult {
+export async function createEntry(key: string, values: Record<string, string>): Promise<ActionResult> {
   const meta = moduleMeta(key)
-  const missing = domainFor(key).validate(values)
+  const domain = await domainRules(key)
+  const missing = domain.validate(values)
   if (missing.length) {
     return { ok: false, message: `缺少必填字段：${missing.join('、')}` }
   }
@@ -48,9 +83,10 @@ export function createEntry(key: string, values: Record<string, string>): Action
   return { ok: true, message: `${meta.entity}已登记` }
 }
 
-export function runAction(key: string, id: number, action: string): ActionResult {
+export async function runAction(key: string, id: number, action: string): Promise<ActionResult> {
   const meta = moduleMeta(key)
-  const target = domainFor(key).actionTarget(action)
+  const domain = await domainRules(key)
+  const target = domain.actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
   }

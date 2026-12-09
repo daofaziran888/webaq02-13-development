@@ -61,6 +61,32 @@ npm run build
 | 元数据录 | `metadata` | 元数据录 | 项目编号、采用基准、比例尺 |
 | 外业交接 | `handover` | 外业交接 | 交出人员、接手人员、交接区域 |
 
+## 控制点归属核对（19-S 重叠点）
+
+控制点记页面（`/control`）头部的「归属核对」按钮打开按需加载的核对控制台
+（`src/views/control/AttributionConsole.vue` 与 `src/domain/attribution.ts`，
+仅在点击后动态导入，不占用控制点生产页的首次脚本传输）：
+
+- **归属结论**：以控制点登记坐标核对全部测区**有效矩形**（`src/data/attribution-model.ts`
+  中的 `Rect`），识别北坡/山脊重叠；复现旧的「登记顺序首匹配」结论（山脊排在前面时
+  直接显示归属山脊），并给出冲突裁决与同测线已领点优先延续建议。
+- **查图**：控制台内置 SVG 示意图（矩形、重叠区、L19/L20 测线、K-W1 外围控制线），
+  另保留 `/desk.html` 路线图册入口。
+- **领用权限与作业范围**：`queryClaimPermission` 核对经办资格、已签认且覆盖该点的
+  正式派工、同测线已领点；两区经办可共享查阅，但同一重叠点只允许一份有效负责交接。
+- **确定接办**：`acceptPointHandover` 是带排他复查的事务，成功后追加唯一
+  `HAND-*` 外业交接与 `RCPT-*` 作业回执，并把交接快照投影到 `handover` 模块行
+  （含控制点登记、所领范围、当时有效资料、接办人）；另一方再提交被拒绝，
+  同经办重复提交幂等。已合法分派的点（如吴工的 19-A）与历史回执只追加、不改写。
+- 案例状态存于 `survey-field-desk:attribution-case:v1`；派工/领取/回执/交接同时
+  投影到 `survey-field-desk:entries` 的 `dispatch`、`pointClaim`、`workReceipt`、
+  `handover` 键。外部核验可直接向 `survey-field-desk:entries` 注入含矩形几何
+  （`范围矩形` JSON 或扁平坐标字段）的夹具，领域层会派生案例。
+
+性能约定：生产构建（`npm run build && npm run preview`）下，新 Chromium 打开
+`/control` 且在点击「归属核对」前，全部脚本资源的 `encodedBodySize` 之和不超过
+47500 B（基线约 54231 B）；核对控制台及其地图/领域逻辑在点击后才传输。
+
 ## 约定
 
 - 所有模块共享 `frontend/src/views/WorkbenchView.vue|tsx`，读写统一走

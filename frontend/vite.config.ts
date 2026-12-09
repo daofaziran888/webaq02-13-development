@@ -21,5 +21,8 @@ export default defineConfig({
     outDir: 'dist',
     rollupOptions: { input: { app: 'index.html', desk: 'desk.html' } },
     sourcemap: false,
+    // 核验环境为新版 Chromium，原生支持 modulepreload，不再注入旧浏览器 polyfill，
+    // 减少控制点生产页的首次脚本传输。
+    modulePreload: { polyfill: false },
   },
 })

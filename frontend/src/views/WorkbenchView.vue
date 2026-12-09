@@ -6,6 +6,15 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <button
+          v-if="meta.key === 'control'"
+          class="btn attribution-entry"
+          data-testid="open-attribution-check"
+          type="button"
+          @click="openAttribution('19-S')"
+        >
+          归属核对
+        </button>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -59,6 +68,15 @@
               @click="runAction(action, row)"
             >
               {{ action }}
+            </button>
+            <button
+              v-if="meta.key === 'control'"
+              class="link attribution-row-link"
+              type="button"
+              :data-testid="`row-attribution-${row.id}`"
+              @click="openAttribution(String(row['点号'] ?? '19-S'))"
+            >
+              归属核对
             </button>
           </td>
         </tr>
@@ -125,11 +143,18 @@
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
+
+    <AttributionConsole
+      v-if="showAttribution"
+      :point-no="attributionPoint"
+      @close="showAttribution = false"
+      @accepted="reload"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 
 import {
   createEntry,
@@ -139,8 +164,11 @@ import {
   runAction as applyAction,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
-import { executeAllFlows } from '@/domain/cross-module'
 import type { CrossModuleFlow } from '@/domain/cross-module'
+
+// 归属核对控制台（查图 / 核对范围 / 权限查询 / 确定接办）体积较大且仅在点击后使用，
+// 走动态导入拆成独立 chunk，不进入控制点页面的首次脚本传输。
+const AttributionConsole = defineAsyncComponent(() => import('@/views/control/AttributionConsole.vue'))
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -153,6 +181,16 @@ const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 const showCrossModule = ref(false)
+
+// ----- 控制点归属核对（懒加载面板） -----
+const showAttribution = ref(false)
+const attributionPoint = ref('19-S')
+
+function openAttribution(pointNo: string) {
+  attributionPoint.value = pointNo || '19-S'
+  showAttribution.value = true
+}
+// ---------------------------------------
 
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
@@ -169,10 +207,11 @@ const statusSummary = computed(() =>
   })),
 )
 
-// ----- 跨模块数据流面板 -----
+// ----- 跨模块数据流面板（展开时才加载分析逻辑，避免占用首屏脚本传输） -----
 const allFlows = ref<CrossModuleFlow[]>([])
 
-function refreshCrossModule() {
+async function refreshCrossModule() {
+  const { executeAllFlows } = await import('@/domain/cross-module')
   allFlows.value = executeAllFlows()
 }
 
@@ -259,3 +298,18 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.attribution-entry {
+  border-color: #175849;
+  color: #175849;
+  font-weight: 700;
+}
+.attribution-entry:hover {
+  background: #175849;
+  color: #fff;
+}
+.attribution-row-link {
+  font-weight: 700;
+}
+</style>
